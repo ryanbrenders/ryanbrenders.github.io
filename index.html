@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bee Drag Game</title>
+    <style>
+      /* --- Layout --- */
+      :root {
+        --ui-bg: rgba(255, 255, 255, 0.8);
+        --ui-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, 'Apple Color Emoji', 'Segoe UI Emoji';
+      }
+
+      /* The play area */
+      .garden {
+        position: relative;
+        min-height: 100vh; /* full screen */
+        background-image: url('./farm-scene-with-many-apple-trees_1308-57631.jpg'); /* <-- Replace with your child's image (e.g. meadow.jpg) */
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+        overflow: hidden; /* keep bees inside */
+      }
+
+      /* Simple top UI */
+      .toolbar {
+        position: fixed;
+        inset: 12px auto auto 12px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        background: var(--ui-bg);
+        border-radius: 14px;
+        padding: 10px 12px;
+        box-shadow: var(--ui-shadow);
+        backdrop-filter: blur(6px);
+      }
+      .toolbar button,
+      .toolbar input[type='file'] {
+        font-size: 14px;
+        border: 0;
+        border-radius: 10px;
+        padding: 8px 12px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+        cursor: pointer;
+        background: white;
+      }
+      .toolbar label {
+        font-size: 12px;
+        opacity: 0.8;
+      }
+
+      /* The bees */
+      .bee {
+        position: absolute;
+        width: 80px;
+        height: 80px;
+        touch-action: none; /* allow drag with touch */
+        user-select: none;
+        cursor: grab;
+        /* subtle bounce when dropped */
+        transition: transform 0.1s ease;
+      }
+      .bee:active {
+        cursor: grabbing;
+      }
+
+      /* Optional name tag for fun */
+      .name-tag {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: -18px;
+        font-size: 12px;
+        background: rgba(255, 255, 255, 0.85);
+        padding: 2px 6px;
+        border-radius: 8px;
+        white-space: nowrap;
+      }
+
+      /* Help hint */
+      .hint {
+        position: fixed;
+        left: 50%;
+        bottom: 14px;
+        transform: translateX(-50%);
+        background: var(--ui-bg);
+        padding: 8px 12px;
+        border-radius: 12px;
+        box-shadow: var(--ui-shadow);
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="garden" id="garden" aria-label="Bee garden play area" role="application">
+      <!-- <div class="toolbar" aria-label="Game controls">
+        <button id="addBeeBtn">Add Bee</button>
+        <button id="shuffleBtn">Shuffle Bees</button>
+      </div> -->
+
+      <!-- Bees will be inserted here by JavaScript -->
+
+      <div class="hint">Drag the bees with your finger or mouse 🐝</div>
+    </div>
+
+    <!-- Tiny inline SVG for the bee so there are no external image files -->
+    <template id="bee-template">
+      <div class="bee" role="img" aria-label="Bee" draggable="false">
+        <img src="./bee.jpg" alt="Bee" width="100%" height="100%" />
+        <!-- Optional: add a fun name below each bee -->
+        <!-- <div class="name-tag">Buzzy</div> -->
+      </div>
+    </template>
+
+    <script>
+      ;(function () {
+        const garden = document.getElementById('garden')
+        const addBeeBtn = document.getElementById('addBeeBtn')
+        const shuffleBtn = document.getElementById('shuffleBtn')
+        const bgPicker = document.getElementById('bgPicker')
+        const beeTemplate = document.getElementById('bee-template')
+
+        // Create a few bees to start
+        const STARTING_BEES = 5
+        for (let i = 0; i < STARTING_BEES; i++) addBee()
+
+        // Button handlers
+        addBeeBtn.addEventListener('click', () => addBee())
+        shuffleBtn.addEventListener('click', () => layoutBeesRandom())
+
+        // Background image picker (loads a local image)
+        bgPicker.addEventListener('change', e => {
+          const file = e.target.files && e.target.files[0]
+          if (!file) return
+          const reader = new FileReader()
+          reader.onload = () => {
+            garden.style.backgroundImage = `url('${reader.result}')`
+          }
+          reader.readAsDataURL(file)
+        })
+
+        function addBee(x, y) {
+          const node = beeTemplate.content.firstElementChild.cloneNode(true)
+          garden.appendChild(node)
+          // place randomly (or at provided x/y)
+          const rect = garden.getBoundingClientRect()
+          const bw = 80,
+            bh = 80 // must match CSS
+          const left = Math.min(Math.max(10, x ?? Math.random() * (rect.width - bw - 10)), rect.width - bw - 10)
+          const top = Math.min(Math.max(10, y ?? Math.random() * (rect.height - bh - 10)), rect.height - bh - 10)
+          position(node, left, top)
+          makeDraggable(node)
+          return node
+        }
+
+        function layoutBeesRandom() {
+          const bees = document.querySelectorAll('.bee')
+          const rect = garden.getBoundingClientRect()
+          bees.forEach(b => {
+            const bw = b.offsetWidth || 80
+            const bh = b.offsetHeight || 80
+            const left = Math.random() * (rect.width - bw - 20) + 10
+            const top = Math.random() * (rect.height - bh - 20) + 10
+            position(b, left, top)
+          })
+        }
+
+        function position(el, x, y) {
+          el.style.left = x + 'px'
+          el.style.top = y + 'px'
+        }
+
+        function clampBeeToGarden(el) {
+          const g = garden.getBoundingClientRect()
+          const r = el.getBoundingClientRect()
+          let x = r.left - g.left
+          let y = r.top - g.top
+          x = Math.max(0, Math.min(x, g.width - r.width))
+          y = Math.max(0, Math.min(y, g.height - r.height))
+          position(el, x, y)
+        }
+
+        function makeDraggable(el) {
+          let startX = 0,
+            startY = 0,
+            origX = 0,
+            origY = 0,
+            dragging = false
+
+          const onDown = e => {
+            dragging = true
+            const pt = pointerXY(e)
+            startX = pt.x
+            startY = pt.y
+            const rect = el.getBoundingClientRect()
+            const g = garden.getBoundingClientRect()
+            origX = rect.left - g.left
+            origY = rect.top - g.top
+            el.style.transition = 'none'
+            el.setPointerCapture?.(e.pointerId)
+          }
+          const onMove = e => {
+            if (!dragging) return
+            const pt = pointerXY(e)
+            const dx = pt.x - startX
+            const dy = pt.y - startY
+            position(el, origX + dx, origY + dy)
+          }
+          const onUp = e => {
+            if (!dragging) return
+            dragging = false
+            el.style.transition = ''
+            clampBeeToGarden(el)
+            // tiny bounce feedback
+            el.style.transform = 'scale(1.05)'
+            setTimeout(() => (el.style.transform = ''), 100)
+          }
+
+          // Pointer Events work for mouse, touch, and pen
+          el.addEventListener('pointerdown', onDown)
+          window.addEventListener('pointermove', onMove)
+          window.addEventListener('pointerup', onUp)
+        }
+
+        function pointerXY(e) {
+          if (e.touches && e.touches[0]) {
+            const t = e.touches[0]
+            return { x: t.clientX, y: t.clientY }
+          }
+          return { x: e.clientX, y: e.clientY }
+        }
+
+        // Keep bees inside if the window resizes or device rotates
+        window.addEventListener('resize', () => {
+          document.querySelectorAll('.bee').forEach(clampBeeToGarden)
+        })
+
+        // Keyboard support (optional): arrow keys move the last clicked bee
+        let lastFocusedBee = null
+        garden.addEventListener('pointerdown', e => {
+          const b = e.target.closest('.bee')
+          if (b) lastFocusedBee = b
+        })
+        window.addEventListener('keydown', e => {
+          if (!lastFocusedBee) return
+          const step = e.shiftKey ? 10 : 3
+          const rect = lastFocusedBee.getBoundingClientRect()
+          const g = garden.getBoundingClientRect()
+          let x = rect.left - g.left
+          let y = rect.top - g.top
+          if (e.key === 'ArrowLeft') x -= step
+          else if (e.key === 'ArrowRight') x += step
+          else if (e.key === 'ArrowUp') y -= step
+          else if (e.key === 'ArrowDown') y += step
+          else return
+          e.preventDefault()
+          position(lastFocusedBee, x, y)
+          clampBeeToGarden(lastFocusedBee)
+        })
+      })()
+    </script>
+  </body>
+</html>
